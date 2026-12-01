@@ -193,7 +193,8 @@ export const ScrollingWaveform = ({
   const barsRef = useRef<Array<{ x: number; height: number }>>([])
   const animationRef = useRef<number>(0)
   const lastTimeRef = useRef<number>(0)
-  const seedRef = useRef(Math.random())
+  const [initialSeed] = useState(() => Math.random())
+  const seedRef = useRef(initialSeed)
   const dataIndexRef = useRef(0)
   const heightStyle = typeof height === "number" ? `${height}px` : height
 
@@ -399,19 +400,17 @@ export const AudioScrubber = ({
   ...props
 }: AudioScrubberProps) => {
   const [isDragging, setIsDragging] = useState(false)
-  const [localProgress, setLocalProgress] = useState(0)
+  const [dragProgress, setDragProgress] = useState(0)
   const containerRef = useRef<HTMLDivElement>(null)
+  const [placeholderData] = useState(() =>
+    Array.from({ length: 100 }, () => 0.2 + Math.random() * 0.6)
+  )
 
-  const waveformData =
-    data.length > 0
-      ? data
-      : Array.from({ length: 100 }, () => 0.2 + Math.random() * 0.6)
+  const waveformData = data.length > 0 ? data : placeholderData
 
-  useEffect(() => {
-    if (!isDragging && duration > 0) {
-      setLocalProgress(currentTime / duration)
-    }
-  }, [currentTime, duration, isDragging])
+  // Follow playback unless the user is scrubbing
+  const localProgress =
+    !isDragging && duration > 0 ? currentTime / duration : dragProgress
 
   const handleScrub = useCallback(
     (clientX: number) => {
@@ -423,7 +422,7 @@ export const AudioScrubber = ({
       const progress = x / rect.width
       const newTime = progress * duration
 
-      setLocalProgress(progress)
+      setDragProgress(progress)
       onSeek?.(newTime)
     },
     [duration, onSeek]
@@ -526,7 +525,12 @@ export const MicrophoneWaveform = ({
   const animationIdRef = useRef<number | null>(null)
   const processingAnimationRef = useRef<number | null>(null)
   const lastActiveDataRef = useRef<number[]>([])
+  const latestDataRef = useRef<number[]>([])
   const transitionProgressRef = useRef(0)
+
+  useEffect(() => {
+    latestDataRef.current = data
+  }, [data])
 
   useEffect(() => {
     if (processing && !active) {
@@ -583,12 +587,15 @@ export const MicrophoneWaveform = ({
         }
       }
     } else if (!active && !processing) {
-      if (data.length > 0) {
+      const dataToFade = latestDataRef.current
+      if (dataToFade.length > 0) {
         let fadeProgress = 0
         const fadeToIdle = () => {
           fadeProgress += 0.03
           if (fadeProgress < 1) {
-            const fadedData = data.map((value) => value * (1 - fadeProgress))
+            const fadedData = dataToFade.map(
+              (value) => value * (1 - fadeProgress)
+            )
             setData(fadedData)
             requestAnimationFrame(fadeToIdle)
           } else {
@@ -771,6 +778,7 @@ export const LiveMicrophoneWaveform = ({
   const [internalDragOffset, setInternalDragOffset] = useState(0)
   const [isDragging, setIsDragging] = useState(false)
   const [playbackPosition, setPlaybackPosition] = useState<number | null>(null)
+  const [historyLength, setHistoryLength] = useState(0)
   const dragStartXRef = useRef<number>(0)
   const dragStartOffsetRef = useRef<number>(0)
   const playbackStartTimeRef = useRef<number>(0)
@@ -812,6 +820,29 @@ export const LiveMicrophoneWaveform = ({
     return () => resizeObserver.disconnect()
   }, [])
 
+  const processAudioBlob = useCallback(async (blob: Blob) => {
+    try {
+      const arrayBuffer = await blob.arrayBuffer()
+      if (audioContextRef.current) {
+        const audioBuffer =
+          await audioContextRef.current.decodeAudioData(arrayBuffer)
+        audioBufferRef.current = audioBuffer
+      }
+    } catch (error) {
+      console.error("Error processing audio:", error)
+    }
+  }, [])
+
+  // Clear any playback position when a new recording starts
+  const [prevActive, setPrevActive] = useState(active)
+  if (active !== prevActive) {
+    setPrevActive(active)
+    if (active) setPlaybackPosition(null)
+  }
+
+  // `historyRef` is a ref (the caller's `savedHistoryRef` or our own), which the
+  // compiler cannot infer because it may come from props.
+  // eslint-disable-next-line react-hooks/immutability
   useEffect(() => {
     if (!active) {
       if (
@@ -837,7 +868,6 @@ export const LiveMicrophoneWaveform = ({
     historyRef.current = []
     audioChunksRef.current = []
     audioBufferRef.current = null
-    setPlaybackPosition(null)
 
     const setupMicrophone = async () => {
       try {
@@ -903,20 +933,8 @@ export const LiveMicrophoneWaveform = ({
     setDragOffset,
     enableAudioPlayback,
     historyRef,
+    processAudioBlob,
   ])
-
-  const processAudioBlob = async (blob: Blob) => {
-    try {
-      const arrayBuffer = await blob.arrayBuffer()
-      if (audioContextRef.current) {
-        const audioBuffer =
-          await audioContextRef.current.decodeAudioData(arrayBuffer)
-        audioBufferRef.current = audioBuffer
-      }
-    } catch (error) {
-      console.error("Error processing audio:", error)
-    }
-  }
 
   const playScrubSound = useCallback(
     (position: number, direction: number) => {
@@ -1068,6 +1086,8 @@ export const LiveMicrophoneWaveform = ({
     if (!ctx) return
 
     const animate = (currentTime: number) => {
+      setHistoryLength(historyRef.current.length)
+
       if (active && currentTime - lastUpdateRef.current > updateRate) {
         lastUpdateRef.current = currentTime
 
@@ -1300,29 +1320,23 @@ export const LiveMicrophoneWaveform = ({
     <div
       className={cn(
         "relative flex items-center",
-        !active && historyRef.current.length > 0 && "cursor-pointer",
+        !active && historyLength > 0 && "cursor-pointer",
         className
       )}
       onMouseDown={handleMouseDown}
       ref={containerRef}
-      role={!active && historyRef.current.length > 0 ? "slider" : undefined}
+      role={!active && historyLength > 0 ? "slider" : undefined}
       aria-label={
-        !active && historyRef.current.length > 0
+        !active && historyLength > 0
           ? "Drag to scrub through recording"
           : undefined
       }
       aria-valuenow={
-        !active && historyRef.current.length > 0
-          ? Math.abs(dragOffset)
-          : undefined
+        !active && historyLength > 0 ? Math.abs(dragOffset) : undefined
       }
-      aria-valuemin={!active && historyRef.current.length > 0 ? 0 : undefined}
-      aria-valuemax={
-        !active && historyRef.current.length > 0
-          ? historyRef.current.length
-          : undefined
-      }
-      tabIndex={!active && historyRef.current.length > 0 ? 0 : undefined}
+      aria-valuemin={!active && historyLength > 0 ? 0 : undefined}
+      aria-valuemax={!active && historyLength > 0 ? historyLength : undefined}
+      tabIndex={!active && historyLength > 0 ? 0 : undefined}
       style={{ height: heightStyle }}
       {...props}
     >

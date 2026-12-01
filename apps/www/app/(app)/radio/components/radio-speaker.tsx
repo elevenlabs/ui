@@ -1,6 +1,14 @@
 "use client"
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import Hls from "hls.js"
 import { Volume, Volume1, Volume2, VolumeX } from "lucide-react"
 
@@ -44,7 +52,9 @@ const SpeakerContextBridge = ({ className }: { className?: string }) => {
   const player = useAudioPlayer()
   const playerRefStatic = useRef(player)
 
-  playerRefStatic.current = player
+  useLayoutEffect(() => {
+    playerRefStatic.current = player
+  })
 
   return useMemo(
     () => <SpeakerControls className={className} playerRef={playerRefStatic} />,
@@ -194,14 +204,14 @@ const VolumeSlider = memo(
   }) => {
     const [isDragging, setIsDragging] = useState(false)
 
-    const getVolumeIcon = () => {
-      if (volume === 0) return VolumeX
-      if (volume <= 0.33) return Volume
-      if (volume <= 0.66) return Volume1
-      return Volume2
-    }
-
-    const VolumeIcon = getVolumeIcon()
+    const VolumeIcon =
+      volume === 0
+        ? VolumeX
+        : volume <= 0.33
+          ? Volume
+          : volume <= 0.66
+            ? Volume1
+            : Volume2
 
     return (
       <div className="flex items-center justify-center gap-4 pt-4">

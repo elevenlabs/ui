@@ -24,6 +24,8 @@ const LayoutContext = React.createContext<LayoutProviderState | undefined>(
   undefined
 )
 
+const subscribeNoop = () => () => {}
+
 const saveToLS = (storageKey: string, value: string) => {
   try {
     localStorage.setItem(storageKey, value)
@@ -61,7 +63,10 @@ const Layout = ({
     }
   })
 
-  const attrs = !value ? ["layout-fixed", "layout-full"] : Object.values(value)
+  const attrs = React.useMemo(
+    () => (!value ? ["layout-fixed", "layout-full"] : Object.values(value)),
+    [value]
+  )
 
   const applyLayout = React.useCallback(
     (layout: Layout) => {
@@ -128,10 +133,11 @@ const Layout = ({
   }, [forcedLayout, layout, applyLayout])
 
   // Prevent layout changes during hydration
-  const [isHydrated, setIsHydrated] = React.useState(false)
-  React.useEffect(() => {
-    setIsHydrated(true)
-  }, [])
+  const isHydrated = React.useSyncExternalStore(
+    subscribeNoop,
+    () => true,
+    () => false
+  )
 
   const providerValue = React.useMemo(
     () => ({

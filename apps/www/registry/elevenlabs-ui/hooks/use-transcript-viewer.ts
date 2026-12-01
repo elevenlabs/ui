@@ -211,12 +211,25 @@ function useTranscriptViewer({
     words.length ? 0 : -1
   )
 
-  useEffect(() => {
+  // Reset playback state whenever the transcript changes (and on first render).
+  // Adjusting state during render avoids an extra effect-driven render pass.
+  const [resetKey, setResetKey] = useState<{
+    alignment: typeof alignment
+    wordCount: number
+    guessedDuration: number
+  } | null>(null)
+  if (
+    resetKey === null ||
+    resetKey.alignment !== alignment ||
+    resetKey.wordCount !== words.length ||
+    resetKey.guessedDuration !== guessedDuration
+  ) {
+    setResetKey({ alignment, wordCount: words.length, guessedDuration })
     setCurrentTime(0)
     setDuration(guessedDuration)
     setIsPlaying(false)
     setCurrentWordIndex(words.length ? 0 : -1)
-  }, [words.length, alignment, guessedDuration])
+  }
 
   const findWordIndex = useCallback(
     (time: number) => {
