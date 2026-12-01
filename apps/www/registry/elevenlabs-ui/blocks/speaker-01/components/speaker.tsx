@@ -1,6 +1,14 @@
 "use client"
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import Link from "next/link"
 import {
   Music,
@@ -27,6 +35,8 @@ import { Button } from "@/registry/elevenlabs-ui/ui/button"
 import { Card } from "@/registry/elevenlabs-ui/ui/card"
 import { Orb } from "@/registry/elevenlabs-ui/ui/orb"
 import { Waveform } from "@/registry/elevenlabs-ui/ui/waveform"
+
+const TOTAL_BARS = 600
 
 const globalAudioState = {
   isPlaying: false,
@@ -79,7 +89,9 @@ const SpeakerContextBridge = ({ className }: { className?: string }) => {
   const player = useAudioPlayer()
   const playerRefStatic = useRef(player)
 
-  playerRefStatic.current = player
+  useLayoutEffect(() => {
+    playerRefStatic.current = player
+  })
 
   return useMemo(
     () => <SpeakerControls className={className} playerRef={playerRefStatic} />,
@@ -228,14 +240,14 @@ const VolumeSlider = memo(
   }) => {
     const [isDragging, setIsDragging] = useState(false)
 
-    const getVolumeIcon = () => {
-      if (volume === 0) return VolumeX
-      if (volume <= 0.33) return Volume
-      if (volume <= 0.66) return Volume1
-      return Volume2
-    }
-
-    const VolumeIcon = getVolumeIcon()
+    const VolumeIcon =
+      volume === 0
+        ? VolumeX
+        : volume <= 0.33
+          ? Volume
+          : volume <= 0.66
+            ? Volume1
+            : Volume2
 
     return (
       <div className="flex items-center justify-center gap-4 pt-4">
@@ -334,7 +346,6 @@ function SpeakerControls({
   const sourceRef = useRef<MediaElementAudioSourceNode | null>(null)
   const audioBufferRef = useRef<AudioBuffer | null>(null)
   const scratchBufferRef = useRef<AudioBufferSourceNode | null>(null)
-  const totalBarsRef = useRef(600)
   const convolverRef = useRef<ConvolverNode | null>(null)
   const delayRef = useRef<DelayNode | null>(null)
   const feedbackRef = useRef<GainNode | null>(null)
@@ -383,54 +394,56 @@ function SpeakerControls({
         playerApiRef.current.ref.current.currentTime = 0
       }
     }
-  }, [precomputedWaveform])
+  }, [precomputedWaveform, playerApiRef])
 
-  const precomputeWaveform = useCallback(async (audioUrl: string) => {
-    try {
-      const response = await fetch(audioUrl)
-      const arrayBuffer = await response.arrayBuffer()
+  const precomputeWaveform = useCallback(
+    async (audioUrl: string): Promise<number[] | null> => {
+      try {
+        const response = await fetch(audioUrl)
+        const arrayBuffer = await response.arrayBuffer()
 
-      const offlineContext = new OfflineAudioContext(1, 44100 * 5, 44100)
-      const audioBuffer = await offlineContext.decodeAudioData(
-        arrayBuffer.slice(0)
-      )
+        const offlineContext = new OfflineAudioContext(1, 44100 * 5, 44100)
+        const audioBuffer = await offlineContext.decodeAudioData(
+          arrayBuffer.slice(0)
+        )
 
-      if (!audioContextRef.current) {
-        const audioContext = new (window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext })
-            .webkitAudioContext)()
-        audioContextRef.current = audioContext
-      }
-
-      audioBufferRef.current =
-        await audioContextRef.current.decodeAudioData(arrayBuffer)
-
-      const channelData = audioBuffer.getChannelData(0)
-      const samplesPerBar = Math.floor(
-        channelData.length / totalBarsRef.current
-      )
-      const waveformData: number[] = []
-
-      for (let i = 0; i < totalBarsRef.current; i++) {
-        const start = i * samplesPerBar
-        const end = start + samplesPerBar
-        let sum = 0
-        let count = 0
-
-        for (let j = start; j < end && j < channelData.length; j += 100) {
-          sum += Math.abs(channelData[j])
-          count++
+        if (!audioContextRef.current) {
+          const audioContext = new (window.AudioContext ||
+            (window as unknown as { webkitAudioContext: typeof AudioContext })
+              .webkitAudioContext)()
+          audioContextRef.current = audioContext
         }
 
-        const average = count > 0 ? sum / count : 0
-        waveformData.push(Math.min(1, average * 3))
-      }
+        audioBufferRef.current =
+          await audioContextRef.current.decodeAudioData(arrayBuffer)
 
-      setPrecomputedWaveform(waveformData)
-    } catch (error) {
-      console.error("Error precomputing waveform:", error)
-    }
-  }, [])
+        const channelData = audioBuffer.getChannelData(0)
+        const samplesPerBar = Math.floor(channelData.length / TOTAL_BARS)
+        const waveformData: number[] = []
+
+        for (let i = 0; i < TOTAL_BARS; i++) {
+          const start = i * samplesPerBar
+          const end = start + samplesPerBar
+          let sum = 0
+          let count = 0
+
+          for (let j = start; j < end && j < channelData.length; j += 100) {
+            sum += Math.abs(channelData[j])
+            count++
+          }
+
+          const average = count > 0 ? sum / count : 0
+          waveformData.push(Math.min(1, average * 3))
+        }
+
+        return waveformData
+      } catch (error) {
+        console.error("Error precomputing waveform:", error)
+        return null
+      }
+    },
+    []
+  )
 
   useEffect(() => {
     const track = {
@@ -439,8 +452,15 @@ function SpeakerControls({
       data: { name: exampleTracks[0].name },
     }
     playerApiRef.current.setActiveItem(track)
-    precomputeWaveform(track.src)
-  }, [precomputeWaveform])
+
+    let cancelled = false
+    precomputeWaveform(track.src).then((waveformData) => {
+      if (!cancelled && waveformData) setPrecomputedWaveform(waveformData)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [precomputeWaveform, playerApiRef])
 
   const createImpulseResponse = (
     audioContext: AudioContext,
@@ -465,120 +485,123 @@ function SpeakerControls({
     return impulse
   }
 
-  const setupAudioContext = useCallback((ambience: boolean) => {
-    if (!playerApiRef.current.ref.current) {
-      return
-    }
-
-    if (
-      audioContextRef.current &&
-      sourceRef.current &&
-      wetGainRef.current &&
-      dryGainRef.current
-    ) {
-      return
-    }
-
-    try {
-      let audioContext = audioContextRef.current
-      let source = sourceRef.current
-      let analyser = analyserRef.current
-
-      if (!audioContext) {
-        audioContext = new (window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext })
-            .webkitAudioContext)()
-        audioContextRef.current = audioContext
+  const setupAudioContext = useCallback(
+    (ambience: boolean) => {
+      if (!playerApiRef.current.ref.current) {
+        return
       }
 
-      if (audioContext.state === "suspended") {
-        audioContext.resume()
+      if (
+        audioContextRef.current &&
+        sourceRef.current &&
+        wetGainRef.current &&
+        dryGainRef.current
+      ) {
+        return
       }
-
-      if (!source) {
-        source = audioContext.createMediaElementSource(
-          playerApiRef.current.ref.current
-        )
-        sourceRef.current = source
-      }
-
-      if (!analyser) {
-        analyser = audioContext.createAnalyser()
-        analyser.fftSize = 512
-        analyser.smoothingTimeConstant = 0.7
-        analyserRef.current = analyser
-      }
-
-      const convolver = audioContext.createConvolver()
-      convolver.buffer = createImpulseResponse(audioContext, 6, 1.5)
-
-      const delay = audioContext.createDelay(2)
-      delay.delayTime.value = 0.001
-
-      const feedback = audioContext.createGain()
-      feedback.gain.value = 0.05
-
-      const lowPassFilter = audioContext.createBiquadFilter()
-      lowPassFilter.type = "lowpass"
-      lowPassFilter.frequency.value = 1500
-      lowPassFilter.Q.value = 0.5
-
-      const highPassFilter = audioContext.createBiquadFilter()
-      highPassFilter.type = "highpass"
-      highPassFilter.frequency.value = 100
-      highPassFilter.Q.value = 0.7
-
-      const wetGain = audioContext.createGain()
-      wetGain.gain.value = ambience ? 0.85 : 0
-
-      const dryGain = audioContext.createGain()
-      dryGain.gain.value = ambience ? 0.4 : 1
-
-      const masterGain = audioContext.createGain()
-      masterGain.gain.value = 1
-
-      const compressor = audioContext.createDynamicsCompressor()
-      compressor.threshold.value = -12
-      compressor.knee.value = 2
-      compressor.ratio.value = 8
-      compressor.attack.value = 0.003
-      compressor.release.value = 0.1
 
       try {
-        source.disconnect()
-        if (analyserRef.current) analyserRef.current.disconnect()
-      } catch (e) {}
+        let audioContext = audioContextRef.current
+        let source = sourceRef.current
+        let analyser = analyserRef.current
 
-      source.connect(dryGain)
-      dryGain.connect(masterGain)
+        if (!audioContext) {
+          audioContext = new (window.AudioContext ||
+            (window as unknown as { webkitAudioContext: typeof AudioContext })
+              .webkitAudioContext)()
+          audioContextRef.current = audioContext
+        }
 
-      source.connect(highPassFilter)
-      highPassFilter.connect(convolver)
-      convolver.connect(delay)
+        if (audioContext.state === "suspended") {
+          audioContext.resume()
+        }
 
-      delay.connect(feedback)
-      feedback.connect(lowPassFilter)
-      lowPassFilter.connect(delay)
+        if (!source) {
+          source = audioContext.createMediaElementSource(
+            playerApiRef.current.ref.current
+          )
+          sourceRef.current = source
+        }
 
-      delay.connect(wetGain)
-      wetGain.connect(masterGain)
+        if (!analyser) {
+          analyser = audioContext.createAnalyser()
+          analyser.fftSize = 512
+          analyser.smoothingTimeConstant = 0.7
+          analyserRef.current = analyser
+        }
 
-      masterGain.connect(compressor)
-      compressor.connect(analyser)
-      analyser.connect(audioContext.destination)
+        const convolver = audioContext.createConvolver()
+        convolver.buffer = createImpulseResponse(audioContext, 6, 1.5)
 
-      convolverRef.current = convolver
-      delayRef.current = delay
-      feedbackRef.current = feedback
-      wetGainRef.current = wetGain
-      dryGainRef.current = dryGain
-      masterGainRef.current = masterGain
-      lowPassFilterRef.current = lowPassFilter
-      highPassFilterRef.current = highPassFilter
-    } catch (error) {
-      console.error("Error setting up audio context:", error)
-    }
-  }, [])
+        const delay = audioContext.createDelay(2)
+        delay.delayTime.value = 0.001
+
+        const feedback = audioContext.createGain()
+        feedback.gain.value = 0.05
+
+        const lowPassFilter = audioContext.createBiquadFilter()
+        lowPassFilter.type = "lowpass"
+        lowPassFilter.frequency.value = 1500
+        lowPassFilter.Q.value = 0.5
+
+        const highPassFilter = audioContext.createBiquadFilter()
+        highPassFilter.type = "highpass"
+        highPassFilter.frequency.value = 100
+        highPassFilter.Q.value = 0.7
+
+        const wetGain = audioContext.createGain()
+        wetGain.gain.value = ambience ? 0.85 : 0
+
+        const dryGain = audioContext.createGain()
+        dryGain.gain.value = ambience ? 0.4 : 1
+
+        const masterGain = audioContext.createGain()
+        masterGain.gain.value = 1
+
+        const compressor = audioContext.createDynamicsCompressor()
+        compressor.threshold.value = -12
+        compressor.knee.value = 2
+        compressor.ratio.value = 8
+        compressor.attack.value = 0.003
+        compressor.release.value = 0.1
+
+        try {
+          source.disconnect()
+          if (analyserRef.current) analyserRef.current.disconnect()
+        } catch {}
+
+        source.connect(dryGain)
+        dryGain.connect(masterGain)
+
+        source.connect(highPassFilter)
+        highPassFilter.connect(convolver)
+        convolver.connect(delay)
+
+        delay.connect(feedback)
+        feedback.connect(lowPassFilter)
+        lowPassFilter.connect(delay)
+
+        delay.connect(wetGain)
+        wetGain.connect(masterGain)
+
+        masterGain.connect(compressor)
+        compressor.connect(analyser)
+        analyser.connect(audioContext.destination)
+
+        convolverRef.current = convolver
+        delayRef.current = delay
+        feedbackRef.current = feedback
+        wetGainRef.current = wetGain
+        dryGainRef.current = dryGain
+        masterGainRef.current = masterGain
+        lowPassFilterRef.current = lowPassFilter
+        highPassFilterRef.current = highPassFilter
+      } catch (error) {
+        console.error("Error setting up audio context:", error)
+      }
+    },
+    [playerApiRef]
+  )
 
   useEffect(() => {
     const handlePlay = () => {
@@ -596,10 +619,13 @@ function SpeakerControls({
       globalAudioState.isPlaying = false
     }
 
+    let attachedAudioEl: HTMLAudioElement | null = null
+
     const checkInterval = setInterval(() => {
       const audioEl = playerApiRef.current.ref.current
       if (audioEl) {
         clearInterval(checkInterval)
+        attachedAudioEl = audioEl
 
         audioEl.addEventListener("play", handlePlay)
         audioEl.addEventListener("pause", handlePause)
@@ -613,14 +639,13 @@ function SpeakerControls({
 
     return () => {
       clearInterval(checkInterval)
-      const audioEl = playerApiRef.current.ref.current
-      if (audioEl) {
-        audioEl.removeEventListener("play", handlePlay)
-        audioEl.removeEventListener("pause", handlePause)
-        audioEl.removeEventListener("ended", handlePause)
+      if (attachedAudioEl) {
+        attachedAudioEl.removeEventListener("play", handlePlay)
+        attachedAudioEl.removeEventListener("pause", handlePause)
+        attachedAudioEl.removeEventListener("ended", handlePause)
       }
     }
-  }, [ambienceMode, setupAudioContext])
+  }, [ambienceMode, setupAudioContext, playerApiRef])
 
   useEffect(() => {
     globalAudioState.isDark = isDark
@@ -631,7 +656,7 @@ function SpeakerControls({
       playerApiRef.current.ref.current.volume = volume
     }
     globalAudioState.volume = volume
-  }, [volume])
+  }, [volume, playerApiRef])
 
   useEffect(() => {
     if (!audioContextRef.current) {
@@ -747,7 +772,7 @@ function SpeakerControls({
           if (!isNaN(duration) && duration > 0) {
             const position = currentTime / duration
             const containerWidth = containerWidthRef.current
-            const totalWidth = totalBarsRef.current * 5
+            const totalWidth = TOTAL_BARS * 5
             const newOffset = containerWidth - position * totalWidth
             waveformOffset.current = newOffset
             waveformElementRef.current.style.transform = `translateX(${newOffset}px)`
@@ -759,7 +784,7 @@ function SpeakerControls({
       animationId = requestAnimationFrame(updatePosition)
       return () => cancelAnimationFrame(animationId)
     }
-  }, [isScrubbing, isMomentumActive])
+  }, [isScrubbing, isMomentumActive, playerApiRef])
 
   useEffect(() => {
     let animationId: number
@@ -801,9 +826,11 @@ function SpeakerControls({
       }
       playerApiRef.current.play(track)
       setShowTrackList(false)
-      precomputeWaveform(track.src)
+      precomputeWaveform(track.src).then((waveformData) => {
+        if (waveformData) setPrecomputedWaveform(waveformData)
+      })
     },
-    [precomputeWaveform]
+    [precomputeWaveform, playerApiRef]
   )
 
   const nextTrack = () => {
@@ -946,7 +973,7 @@ function SpeakerControls({
                 const startX = e.touches[0].clientX
                 const containerWidth = rect.width
                 containerWidthRef.current = containerWidth
-                const totalWidth = totalBarsRef.current * 5
+                const totalWidth = TOTAL_BARS * 5
                 const currentOffset = waveformOffset.current
                 let lastTouchX = startX
                 let lastScratchTime = 0
@@ -1104,7 +1131,7 @@ function SpeakerControls({
                 const startX = e.clientX
                 const containerWidth = rect.width
                 containerWidthRef.current = containerWidth
-                const totalWidth = totalBarsRef.current * 5
+                const totalWidth = TOTAL_BARS * 5
                 const currentOffset = waveformOffset.current
                 let lastMouseX = startX
                 let lastScratchTime = 0
@@ -1252,23 +1279,18 @@ function SpeakerControls({
                 <div
                   ref={waveformElementRef}
                   style={{
-                    transform: `translateX(${waveformOffset.current}px)`,
                     transition:
                       isScrubbing || isMomentumActive
                         ? "none"
                         : "transform 0.016s linear",
-                    width: `${totalBarsRef.current * 5}px`,
+                    width: `${TOTAL_BARS * 5}px`,
                     position: "absolute",
                     left: 0,
                   }}
                 >
                   <Waveform
                     key={isDark ? "dark" : "light"}
-                    data={
-                      precomputedWaveform.length > 0
-                        ? precomputedWaveform
-                        : audioDataRef.current
-                    }
+                    data={precomputedWaveform}
                     height={32}
                     barWidth={3}
                     barGap={2}

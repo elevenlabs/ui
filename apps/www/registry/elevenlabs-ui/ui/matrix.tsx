@@ -59,18 +59,34 @@ function useAnimation(
     onFrame?: (index: number) => void
   }
 ): { frameIndex: number; isPlaying: boolean } {
+  const { fps, autoplay, loop, onFrame } = options
   const [frameIndex, setFrameIndex] = useState(0)
-  const [isPlaying, setIsPlaying] = useState(options.autoplay)
+  const [isPlaying, setIsPlaying] = useState(autoplay)
   const frameIdRef = useRef<number | undefined>(undefined)
   const lastTimeRef = useRef<number>(0)
   const accumulatorRef = useRef<number>(0)
+
+  // Restart the animation whenever the frames or autoplay setting change
+  const [prevFrames, setPrevFrames] = useState(frames)
+  const [prevAutoplay, setPrevAutoplay] = useState(autoplay)
+  if (frames !== prevFrames || autoplay !== prevAutoplay) {
+    setPrevFrames(frames)
+    setPrevAutoplay(autoplay)
+    setFrameIndex(0)
+    setIsPlaying(autoplay)
+  }
+
+  useEffect(() => {
+    lastTimeRef.current = 0
+    accumulatorRef.current = 0
+  }, [frames, autoplay])
 
   useEffect(() => {
     if (!frames || frames.length === 0 || !isPlaying) {
       return
     }
 
-    const frameInterval = 1000 / options.fps
+    const frameInterval = 1000 / fps
 
     const animate = (currentTime: number) => {
       if (lastTimeRef.current === 0) {
@@ -87,15 +103,15 @@ function useAnimation(
         setFrameIndex((prev) => {
           const next = prev + 1
           if (next >= frames.length) {
-            if (options.loop) {
-              options.onFrame?.(0)
+            if (loop) {
+              onFrame?.(0)
               return 0
             } else {
               setIsPlaying(false)
               return prev
             }
           }
-          options.onFrame?.(next)
+          onFrame?.(next)
           return next
         })
       }
@@ -110,14 +126,7 @@ function useAnimation(
         cancelAnimationFrame(frameIdRef.current)
       }
     }
-  }, [frames, isPlaying, options.fps, options.loop, options.onFrame])
-
-  useEffect(() => {
-    setFrameIndex(0)
-    setIsPlaying(options.autoplay)
-    lastTimeRef.current = 0
-    accumulatorRef.current = 0
-  }, [frames, options.autoplay])
+  }, [frames, isPlaying, fps, loop, onFrame])
 
   return { frameIndex, isPlaying }
 }

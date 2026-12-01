@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 
 import { VoiceButton } from "@/registry/elevenlabs-ui/ui/voice-button"
 
@@ -9,7 +9,7 @@ export default function VoiceButtonDemo() {
     "idle" | "recording" | "processing" | "success" | "error"
   >("idle")
 
-  const handlePress = () => {
+  const handlePress = useCallback(() => {
     if (state === "idle") {
       setState("recording")
     } else if (state === "recording") {
@@ -23,7 +23,7 @@ export default function VoiceButtonDemo() {
         }, 1500)
       }, 1000)
     }
-  }
+  }, [state])
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -35,7 +35,7 @@ export default function VoiceButtonDemo() {
 
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [state])
+  }, [handlePress])
 
   return (
     <div className="flex min-h-[200px] w-full items-center justify-center">

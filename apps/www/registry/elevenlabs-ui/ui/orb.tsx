@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useTexture } from "@react-three/drei"
 import { Canvas, useFrame, useThree } from "@react-three/fiber"
 import * as THREE from "three"
@@ -94,12 +94,13 @@ function Scene({
   const { gl } = useThree()
   const circleRef =
     useRef<THREE.Mesh<THREE.CircleGeometry, THREE.ShaderMaterial>>(null)
-  const initialColorsRef = useRef<[string, string]>(colors)
+  const [initialColors] = useState<[string, string]>(colors)
   const targetColor1Ref = useRef(new THREE.Color(colors[0]))
   const targetColor2Ref = useRef(new THREE.Color(colors[1]))
   const animSpeedRef = useRef(0.1)
   const perlinNoiseTexture = useTexture(
-    "https://storage.googleapis.com/eleven-public-cdn/images/perlin-noise.png"
+    "https://storage.googleapis.com/eleven-public-cdn/images/perlin-noise.png",
+    configurePerlinTexture
   )
 
   const agentRef = useRef<AgentState>(agentState)
@@ -129,9 +130,10 @@ function Scene({
     )
   }, [manualOutput, outputVolumeRef, getOutputVolume])
 
+  const [fallbackSeed] = useState(() => Math.floor(Math.random() * 2 ** 32))
   const random = useMemo(
-    () => splitmix32(seed ?? Math.floor(Math.random() * 2 ** 32)),
-    [seed]
+    () => splitmix32(seed ?? fallbackSeed),
+    [seed, fallbackSeed]
   )
   const offsets = useMemo(
     () =>
@@ -143,23 +145,6 @@ function Scene({
     targetColor1Ref.current = new THREE.Color(colors[0])
     targetColor2Ref.current = new THREE.Color(colors[1])
   }, [colors])
-
-  useEffect(() => {
-    const apply = () => {
-      if (!circleRef.current) return
-      const isDark = document.documentElement.classList.contains("dark")
-      circleRef.current.material.uniforms.uInverted.value = isDark ? 1 : 0
-    }
-
-    apply()
-
-    const observer = new MutationObserver(apply)
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class"],
-    })
-    return () => observer.disconnect()
-  }, [])
 
   useFrame((_, delta: number) => {
     const mat = circleRef.current?.material
@@ -218,6 +203,23 @@ function Scene({
   })
 
   useEffect(() => {
+    const apply = () => {
+      if (!circleRef.current) return
+      const isDark = document.documentElement.classList.contains("dark")
+      circleRef.current.material.uniforms.uInverted.value = isDark ? 1 : 0
+    }
+
+    apply()
+
+    const observer = new MutationObserver(apply)
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    })
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
     const canvas = gl.domElement
     const onContextLost = (event: Event) => {
       event.preventDefault()
@@ -231,14 +233,12 @@ function Scene({
   }, [gl])
 
   const uniforms = useMemo(() => {
-    perlinNoiseTexture.wrapS = THREE.RepeatWrapping
-    perlinNoiseTexture.wrapT = THREE.RepeatWrapping
     const isDark =
       typeof document !== "undefined" &&
       document.documentElement.classList.contains("dark")
     return {
-      uColor1: new THREE.Uniform(new THREE.Color(initialColorsRef.current[0])),
-      uColor2: new THREE.Uniform(new THREE.Color(initialColorsRef.current[1])),
+      uColor1: new THREE.Uniform(new THREE.Color(initialColors[0])),
+      uColor2: new THREE.Uniform(new THREE.Color(initialColors[1])),
       uOffsets: { value: offsets },
       uPerlinTexture: new THREE.Uniform(perlinNoiseTexture),
       uTime: new THREE.Uniform(0),
@@ -248,7 +248,7 @@ function Scene({
       uOutputVolume: new THREE.Uniform(0),
       uOpacity: new THREE.Uniform(0),
     }
-  }, [perlinNoiseTexture, offsets])
+  }, [perlinNoiseTexture, offsets, initialColors])
 
   return (
     <mesh ref={circleRef}>
@@ -261,6 +261,12 @@ function Scene({
       />
     </mesh>
   )
+}
+
+function configurePerlinTexture(texture: THREE.Texture) {
+  texture.wrapS = THREE.RepeatWrapping
+  texture.wrapT = THREE.RepeatWrapping
+  texture.needsUpdate = true
 }
 
 function splitmix32(a: number) {

@@ -96,6 +96,8 @@ export default async function BlockPage({
   return (
     <>
       <div className={cn("bg-background", item.meta?.container)}>
+        {/* Component is a stable entry from the static registry index, not created during render. */}
+        {/* eslint-disable-next-line react-hooks/static-components */}
         <Component />
       </div>
     </>

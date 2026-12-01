@@ -62,20 +62,15 @@ export function useAudioVolume(
   const volumeRef = useRef(0)
   const frameId = useRef<number | undefined>(undefined)
 
-  // Memoize options to prevent unnecessary re-renders
+  // Memoize options by value to prevent unnecessary re-renders
+  const optionsKey = JSON.stringify(options)
   const memoizedOptions = useMemo(
-    () => options,
-    [
-      options.fftSize,
-      options.smoothingTimeConstant,
-      options.minDecibels,
-      options.maxDecibels,
-    ]
+    () => JSON.parse(optionsKey) as AudioAnalyserOptions,
+    [optionsKey]
   )
 
   useEffect(() => {
     if (!mediaStream) {
-      setVolume(0)
       volumeRef.current = 0
       return
     }
@@ -117,10 +112,12 @@ export function useAudioVolume(
       if (frameId.current) {
         cancelAnimationFrame(frameId.current)
       }
+      volumeRef.current = 0
+      setVolume(0)
     }
   }, [mediaStream, memoizedOptions])
 
-  return volume
+  return mediaStream ? volume : 0
 }
 
 export interface MultiBandVolumeOptions {
@@ -158,18 +155,14 @@ export function useMultibandVolume(
   mediaStream?: MediaStream | null,
   options: MultiBandVolumeOptions = {}
 ) {
+  // Memoize options by value to prevent unnecessary re-renders
+  const optionsKey = JSON.stringify(options)
   const opts = useMemo(
-    () => ({ ...multibandDefaults, ...options }),
-    [
-      options.bands,
-      options.loPass,
-      options.hiPass,
-      options.updateInterval,
-      options.analyserOptions?.fftSize,
-      options.analyserOptions?.smoothingTimeConstant,
-      options.analyserOptions?.minDecibels,
-      options.analyserOptions?.maxDecibels,
-    ]
+    () => ({
+      ...multibandDefaults,
+      ...(JSON.parse(optionsKey) as MultiBandVolumeOptions),
+    }),
+    [optionsKey]
   )
 
   const [frequencyBands, setFrequencyBands] = useState<number[]>(() =>
@@ -178,10 +171,13 @@ export function useMultibandVolume(
   const bandsRef = useRef<number[]>(new Array(opts.bands).fill(0))
   const frameId = useRef<number | undefined>(undefined)
 
+  const emptyBands = useMemo<number[]>(
+    () => new Array(opts.bands).fill(0),
+    [opts.bands]
+  )
+
   useEffect(() => {
     if (!mediaStream) {
-      const emptyBands = new Array(opts.bands).fill(0)
-      setFrequencyBands(emptyBands)
       bandsRef.current = emptyBands
       return
     }
@@ -249,10 +245,12 @@ export function useMultibandVolume(
       if (frameId.current) {
         cancelAnimationFrame(frameId.current)
       }
+      bandsRef.current = emptyBands
+      setFrequencyBands(emptyBands)
     }
-  }, [mediaStream, opts])
+  }, [mediaStream, opts, emptyBands])
 
-  return frequencyBands
+  return mediaStream ? frequencyBands : emptyBands
 }
 
 type AnimationState =
@@ -269,7 +267,6 @@ export const useBarAnimator = (
   interval: number
 ): number[] => {
   const indexRef = useRef(0)
-  const [currentFrame, setCurrentFrame] = useState<number[]>([])
   const animationFrameId = useRef<number | null>(null)
 
   // Memoize sequence generation
@@ -285,12 +282,19 @@ export const useBarAnimator = (
     }
   }, [state, columns])
 
-  useEffect(() => {
-    indexRef.current = 0
+  const [currentFrame, setCurrentFrame] = useState<number[]>(
+    () => sequence[0] || []
+  )
+
+  // Restart from the first frame whenever the sequence changes
+  const [prevSequence, setPrevSequence] = useState(sequence)
+  if (sequence !== prevSequence) {
+    setPrevSequence(sequence)
     setCurrentFrame(sequence[0] || [])
-  }, [sequence])
+  }
 
   useEffect(() => {
+    indexRef.current = 0
     let startTime = performance.now()
 
     const animate = (time: DOMHighResTimeStamp) => {
@@ -384,15 +388,17 @@ const BarVisualizerComponent = forwardRef<HTMLDivElement, BarVisualizerProps>(
       new Array(barCount).fill(0.2)
     )
     const fakeAnimationRef = useRef<number | undefined>(undefined)
+    const isFakeAnimating =
+      demo && (state === "speaking" || state === "listening")
+    const idleFakeVolumeBands = useMemo<number[]>(
+      () => new Array(barCount).fill(0.2),
+      [barCount]
+    )
 
     // Animate fake volume bands for speaking and listening states
     useEffect(() => {
-      if (!demo) return
-
-      if (state !== "speaking" && state !== "listening") {
-        const bands = new Array(barCount).fill(0.2)
-        fakeVolumeBandsRef.current = bands
-        setFakeVolumeBands(bands)
+      if (!isFakeAnimating) {
+        fakeVolumeBandsRef.current = idleFakeVolumeBands
         return
       }
 
@@ -439,12 +445,23 @@ const BarVisualizerComponent = forwardRef<HTMLDivElement, BarVisualizerProps>(
           cancelAnimationFrame(fakeAnimationRef.current)
         }
       }
-    }, [demo, state, barCount])
+    }, [isFakeAnimating, idleFakeVolumeBands, barCount])
 
     // Use fake or real volume data based on demo mode
     const volumeBands = useMemo(
-      () => (demo ? fakeVolumeBands : realVolumeBands),
-      [demo, fakeVolumeBands, realVolumeBands]
+      () =>
+        demo
+          ? isFakeAnimating
+            ? fakeVolumeBands
+            : idleFakeVolumeBands
+          : realVolumeBands,
+      [
+        demo,
+        isFakeAnimating,
+        fakeVolumeBands,
+        idleFakeVolumeBands,
+        realVolumeBands,
+      ]
     )
 
     // Animation sequencing

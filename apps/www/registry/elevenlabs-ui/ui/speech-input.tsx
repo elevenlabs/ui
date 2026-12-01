@@ -352,12 +352,13 @@ const SpeechInput = React.forwardRef<HTMLDivElement, SpeechInputProps>(
       ]
     )
 
+    const { disconnect } = scribe
     React.useEffect(() => {
       return () => {
         startRequestIdRef.current += 1
-        scribe.disconnect()
+        disconnect()
       }
-    }, [scribe.disconnect])
+    }, [disconnect])
 
     return (
       <SpeechInputContext.Provider value={contextValue}>
