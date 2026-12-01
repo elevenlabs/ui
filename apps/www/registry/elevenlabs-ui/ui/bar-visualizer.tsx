@@ -4,6 +4,7 @@ import {
   forwardRef,
   memo,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -293,7 +294,9 @@ export const useBarAnimator = (
     setCurrentFrame(sequence[0] || [])
   }
 
-  useEffect(() => {
+  // Layout effect so the previous loop is cancelled during commit, before a
+  // stale animation frame can overwrite the reset frame above.
+  useLayoutEffect(() => {
     indexRef.current = 0
     let startTime = performance.now()
 

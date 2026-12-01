@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
 
@@ -76,12 +76,14 @@ function useAnimation(
     setIsPlaying(autoplay)
   }
 
-  useEffect(() => {
+  // Layout effects so the previous loop is cancelled during commit, before a
+  // stale animation frame can advance past the reset frame above.
+  useLayoutEffect(() => {
     lastTimeRef.current = 0
     accumulatorRef.current = 0
   }, [frames, autoplay])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!frames || frames.length === 0 || !isPlaying) {
       return
     }
