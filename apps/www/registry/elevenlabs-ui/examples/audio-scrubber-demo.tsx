@@ -23,7 +23,9 @@ export default function AudioScrubberDemo() {
     const audio = audioRef.current
     if (!audio) return
 
-    const syncDuration = () => setDuration(audio.duration || 0)
+    // Live streams and some WebM files report an infinite or unknown duration.
+    const syncDuration = () =>
+      setDuration(Number.isFinite(audio.duration) ? audio.duration : 0)
     audio.addEventListener("durationchange", syncDuration)
     if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) {
       syncDuration()
