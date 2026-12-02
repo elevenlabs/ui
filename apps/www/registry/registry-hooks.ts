@@ -23,6 +23,16 @@ export const hooks: Registry["items"] = [
     devDependencies: ["@elevenlabs/elevenlabs-js"],
   },
   {
+    name: "use-audio-waveform",
+    type: "registry:hook",
+    files: [
+      {
+        path: "hooks/use-audio-waveform.ts",
+        type: "registry:hook",
+      },
+    ],
+  },
+  {
     name: "use-scribe",
     type: "registry:hook",
     files: [

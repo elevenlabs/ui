@@ -1,0 +1,18 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "audio-scrubber-demo",
+  "registryDependencies": [
+    "https://ui.elevenlabs.io/r/waveform.json",
+    "https://ui.elevenlabs.io/r/use-audio-waveform.json",
+    "button",
+    "skeleton"
+  ],
+  "files": [
+    {
+      "path": "examples/audio-scrubber-demo.tsx",
+      "content": "\"use client\"\n\nimport { useEffect, useRef, useState } from \"react\"\nimport { PauseIcon, PlayIcon } from \"lucide-react\"\n\nimport { useAudioWaveform } from \"@/registry/elevenlabs-ui/hooks/use-audio-waveform\"\nimport { Button } from \"@/components/ui/button\"\nimport { Skeleton } from \"@/components/ui/skeleton\"\nimport { AudioScrubber } from \"@/components/ui/waveform\"\n\nconst audioSrc = \"/sounds/transcript-viewer/transcript-viewer-audio.mp3\"\n\nexport default function AudioScrubberDemo() {\n  const audioRef = useRef<HTMLAudioElement>(null)\n  const { data, isLoading, error } = useAudioWaveform(audioSrc, { bars: 120 })\n  const [isPlaying, setIsPlaying] = useState(false)\n  const [currentTime, setCurrentTime] = useState(0)\n  const [duration, setDuration] = useState(0)\n\n  // The audio can load its metadata before React attaches event handlers, so\n  // read the duration from the element directly as well as listening for it.\n  useEffect(() => {\n    const audio = audioRef.current\n    if (!audio) return\n\n    const syncDuration = () => setDuration(audio.duration || 0)\n    audio.addEventListener(\"durationchange\", syncDuration)\n    if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) {\n      syncDuration()\n    }\n\n    return () => audio.removeEventListener(\"durationchange\", syncDuration)\n  }, [])\n\n  const togglePlay = () => {\n    const audio = audioRef.current\n    if (!audio) return\n    if (audio.paused) {\n      void audio.play()\n    } else {\n      audio.pause()\n    }\n  }\n\n  const seek = (time: number) => {\n    if (audioRef.current) {\n      audioRef.current.currentTime = time\n    }\n    setCurrentTime(time)\n  }\n\n  return (\n    <div className=\"bg-card flex w-full items-center gap-4 rounded-lg border p-6\">\n      <audio\n        ref={audioRef}\n        src={audioSrc}\n        preload=\"metadata\"\n        onPlay={() => setIsPlaying(true)}\n        onPause={() => setIsPlaying(false)}\n        onTimeUpdate={(event) =>\n          setCurrentTime(event.currentTarget.currentTime)\n        }\n      />\n      <Button\n        variant=\"outline\"\n        size=\"icon\"\n        onClick={togglePlay}\n        aria-label={isPlaying ? \"Pause\" : \"Play\"}\n      >\n        {isPlaying ? <PauseIcon /> : <PlayIcon />}\n      </Button>\n      {error ? (\n        <p className=\"text-muted-foreground flex-1 text-sm\">\n          Couldn&apos;t load the waveform.\n        </p>\n      ) : isLoading ? (\n        <Skeleton className=\"h-32 flex-1\" />\n      ) : (\n        <AudioScrubber\n          className=\"flex-1\"\n          data={data}\n          currentTime={currentTime}\n          duration={duration}\n          onSeek={seek}\n          barWidth={3}\n          barGap={1}\n        />\n      )}\n    </div>\n  )\n}\n",
+      "type": "registry:example"
+    }
+  ],
+  "type": "registry:example"
+}

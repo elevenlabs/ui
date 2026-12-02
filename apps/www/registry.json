@@ -606,6 +606,16 @@
       ]
     },
     {
+      "name": "use-audio-waveform",
+      "type": "registry:hook",
+      "files": [
+        {
+          "path": "registry/elevenlabs-ui/hooks/use-audio-waveform.ts",
+          "type": "registry:hook"
+        }
+      ]
+    },
+    {
       "name": "use-scribe",
       "type": "registry:hook",
       "dependencies": ["@elevenlabs/client"],
@@ -650,6 +660,22 @@
       "files": [
         {
           "path": "registry/elevenlabs-ui/examples/waveform-demo.tsx",
+          "type": "registry:example"
+        }
+      ]
+    },
+    {
+      "name": "audio-scrubber-demo",
+      "type": "registry:example",
+      "registryDependencies": [
+        "https://ui.elevenlabs.io/r/waveform.json",
+        "https://ui.elevenlabs.io/r/use-audio-waveform.json",
+        "button",
+        "skeleton"
+      ],
+      "files": [
+        {
+          "path": "registry/elevenlabs-ui/examples/audio-scrubber-demo.tsx",
           "type": "registry:example"
         }
       ]
