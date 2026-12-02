@@ -40,6 +40,22 @@ export const examples: Registry["items"] = [
     ],
   },
   {
+    name: "audio-scrubber-demo",
+    type: "registry:example",
+    registryDependencies: [
+      "https://ui.elevenlabs.io/r/waveform.json",
+      "https://ui.elevenlabs.io/r/use-audio-waveform.json",
+      "button",
+      "skeleton",
+    ],
+    files: [
+      {
+        path: "examples/audio-scrubber-demo.tsx",
+        type: "registry:example",
+      },
+    ],
+  },
+  {
     name: "live-waveform-demo",
     type: "registry:example",
     registryDependencies: [

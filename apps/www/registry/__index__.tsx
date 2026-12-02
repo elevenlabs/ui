@@ -614,6 +614,24 @@ export const Index: Record<string, any> = {
     categories: undefined,
     meta: undefined,
   },
+  "use-audio-waveform": {
+    name: "use-audio-waveform",
+    description: "",
+    type: "registry:hook",
+    registryDependencies: undefined,
+    files: [{
+      path: "registry/elevenlabs-ui/hooks/use-audio-waveform.ts",
+      type: "registry:hook",
+      target: ""
+    }],
+    component: React.lazy(async () => {
+      const mod = await import("@/registry/elevenlabs-ui/hooks/use-audio-waveform.ts")
+      const exportName = Object.keys(mod).find(key => typeof mod[key] === 'function' || typeof mod[key] === 'object') || item.name
+      return { default: mod.default || mod[exportName] }
+    }),
+    categories: undefined,
+    meta: undefined,
+  },
   "use-scribe": {
     name: "use-scribe",
     description: "",
@@ -680,6 +698,24 @@ export const Index: Record<string, any> = {
     }],
     component: React.lazy(async () => {
       const mod = await import("@/registry/elevenlabs-ui/examples/waveform-demo.tsx")
+      const exportName = Object.keys(mod).find(key => typeof mod[key] === 'function' || typeof mod[key] === 'object') || item.name
+      return { default: mod.default || mod[exportName] }
+    }),
+    categories: undefined,
+    meta: undefined,
+  },
+  "audio-scrubber-demo": {
+    name: "audio-scrubber-demo",
+    description: "",
+    type: "registry:example",
+    registryDependencies: ["https://ui.elevenlabs.io/r/waveform.json","https://ui.elevenlabs.io/r/use-audio-waveform.json","button","skeleton"],
+    files: [{
+      path: "registry/elevenlabs-ui/examples/audio-scrubber-demo.tsx",
+      type: "registry:example",
+      target: ""
+    }],
+    component: React.lazy(async () => {
+      const mod = await import("@/registry/elevenlabs-ui/examples/audio-scrubber-demo.tsx")
       const exportName = Object.keys(mod).find(key => typeof mod[key] === 'function' || typeof mod[key] === 'object') || item.name
       return { default: mod.default || mod[exportName] }
     }),
