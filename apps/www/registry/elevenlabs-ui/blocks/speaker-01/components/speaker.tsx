@@ -390,11 +390,6 @@ function SpeakerControls({
       const response = await fetch(audioUrl)
       const arrayBuffer = await response.arrayBuffer()
 
-      const offlineContext = new OfflineAudioContext(1, 44100 * 5, 44100)
-      const audioBuffer = await offlineContext.decodeAudioData(
-        arrayBuffer.slice(0)
-      )
-
       if (!audioContextRef.current) {
         const audioContext = new (window.AudioContext ||
           (window as unknown as { webkitAudioContext: typeof AudioContext })
@@ -402,14 +397,19 @@ function SpeakerControls({
         audioContextRef.current = audioContext
       }
 
-      audioBufferRef.current =
+      // Decode once and use the same buffer for playback and the waveform.
+      const audioBuffer =
         await audioContextRef.current.decodeAudioData(arrayBuffer)
+      audioBufferRef.current = audioBuffer
 
-      const channelData = audioBuffer.getChannelData(0)
-      const samplesPerBar = Math.floor(
-        channelData.length / totalBarsRef.current
+      const channels = Array.from(
+        { length: audioBuffer.numberOfChannels },
+        (_, channel) => audioBuffer.getChannelData(channel)
       )
-      const waveformData: number[] = []
+      const samplesPerBar = Math.floor(
+        audioBuffer.length / totalBarsRef.current
+      )
+      const levels: number[] = []
 
       for (let i = 0; i < totalBarsRef.current; i++) {
         const start = i * samplesPerBar
@@ -417,16 +417,22 @@ function SpeakerControls({
         let sum = 0
         let count = 0
 
-        for (let j = start; j < end && j < channelData.length; j += 100) {
-          sum += Math.abs(channelData[j])
-          count++
+        // Sample every 100th frame across all channels to keep this fast.
+        for (let j = start; j < end && j < audioBuffer.length; j += 100) {
+          for (const channelData of channels) {
+            sum += Math.abs(channelData[j])
+            count++
+          }
         }
 
-        const average = count > 0 ? sum / count : 0
-        waveformData.push(Math.min(1, average * 3))
+        levels.push(count > 0 ? sum / count : 0)
       }
 
-      setPrecomputedWaveform(waveformData)
+      // Scale to the loudest bar so quiet and loud tracks both fill the height.
+      const loudest = Math.max(...levels)
+      setPrecomputedWaveform(
+        levels.map((level) => (loudest > 0 ? level / loudest : 0))
+      )
     } catch (error) {
       console.error("Error precomputing waveform:", error)
     }
