@@ -76,6 +76,42 @@ const data = Array.from({ length: 50 }, () => Math.random())
 />
 ```
 
+### Waveform from an Audio File
+
+Use the `useAudioWaveform` hook to generate `data` from pre-recorded audio, such as a file the user uploads or audio returned by the ElevenLabs API. It accepts a URL, a `Blob` or `File`, an `ArrayBuffer` or a decoded `AudioBuffer`.
+
+<ComponentPreview
+  name="audio-scrubber-demo"
+  description="An audio scrubber showing the waveform of an audio file."
+/>
+
+```bash
+npx @elevenlabs/cli@latest components add use-audio-waveform
+```
+
+```tsx showLineNumbers
+import { useAudioWaveform } from "@/hooks/use-audio-waveform"
+
+const { data, isLoading, error } = useAudioWaveform("/audio/track.mp3", {
+  bars: 120,
+})
+
+<AudioScrubber
+  data={data}
+  currentTime={currentTime}
+  duration={duration}
+  onSeek={handleSeek}
+/>
+```
+
+Outside React, or when you already have the audio in memory, call `getWaveformData` directly:
+
+```tsx showLineNumbers
+import { getWaveformData } from "@/hooks/use-audio-waveform"
+
+const data = await getWaveformData(file, { bars: 120 })
+```
+
 ### Microphone Input
 
 ```tsx showLineNumbers
@@ -152,6 +188,31 @@ Interactive waveform for audio playback with seek functionality.
 | onSeek      | `(time: number) => void` | Callback when user seeks to a new time  |
 | showHandle  | `boolean`                | Show draggable handle. Default: true    |
 | ...props    | `WaveformProps`          | All standard Waveform props             |
+
+### useAudioWaveform
+
+Generates waveform data from pre-recorded audio. Each bar is the RMS loudness of its slice of the audio across all channels, scaled so the loudest bar is 1. The data is regenerated when `source` or `bars` changes, so keep a `Blob` or `ArrayBuffer` source stable between renders, for example with `useMemo`.
+
+```tsx
+const { data, isLoading, error } = useAudioWaveform(source, { bars: 100 })
+```
+
+#### Parameters
+
+| Parameter | Type                                                   | Description                                          |
+| --------- | ------------------------------------------------------ | ---------------------------------------------------- |
+| source    | `string \| Blob \| ArrayBuffer \| AudioBuffer \| null` | The audio to measure. Pass `null` to clear the data. |
+| bars      | `number`                                               | Number of values to return. Default: 100             |
+
+#### Returns
+
+| Property  | Type            | Description                                           |
+| --------- | --------------- | ----------------------------------------------------- |
+| data      | `number[]`      | One value from 0 to 1 per bar, empty until it's ready |
+| isLoading | `boolean`       | Whether the audio is being loaded and decoded         |
+| error     | `Error \| null` | Set if the audio couldn't be loaded or decoded        |
+
+`getWaveformData(source, { bars, signal })` does the same work outside React and returns a `Promise<number[]>`. Pass an `AbortSignal` as `signal` to cancel it.
 
 ### MicrophoneWaveform
 
