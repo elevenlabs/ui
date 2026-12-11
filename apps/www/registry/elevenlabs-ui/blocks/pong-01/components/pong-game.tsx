@@ -9,15 +9,21 @@ import {
 import { PlayerIndicator } from "@/registry/elevenlabs-ui/blocks/pong-01/components/player-indicator"
 import { digits, Matrix, type Frame } from "@/registry/elevenlabs-ui/ui/matrix"
 
+const TITLE_FRAME: Frame = [
+  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  [0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 0, 0],
+  [0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0],
+  [0, 0, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 0],
+  [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0],
+  [0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 0],
+  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+]
+
 export function PongGame() {
   const [gameState, setGameState] = useState<GameState>("title")
   const [playerScore, setPlayerScore] = useState(0)
   const [aiScore, setAIScore] = useState(0)
-  const [currentFrame, setCurrentFrame] = useState<Frame>(() =>
-    Array(7)
-      .fill(0)
-      .map(() => Array(21).fill(0))
-  )
+  const [currentFrame, setCurrentFrame] = useState<Frame>(TITLE_FRAME)
 
   const engineRef = useRef<GameEngine | null>(null)
   const playerInputRef = useRef(0)
@@ -30,16 +36,7 @@ export function PongGame() {
       .map(() => Array(21).fill(0))
 
     if (!engineRef.current || engineRef.current.data.state === "title") {
-      const pongText = [
-        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        [0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 0, 0],
-        [0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0],
-        [0, 0, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 0],
-        [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0],
-        [0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 0],
-        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      ]
-      return pongText
+      return TITLE_FRAME
     }
 
     if (engineRef.current.data.state === "gameOver") {
@@ -118,7 +115,6 @@ export function PongGame() {
 
   useEffect(() => {
     engineRef.current = new GameEngine()
-    setCurrentFrame(renderFrameFromEngine())
 
     function gameLoop(timestamp: number) {
       if (!engineRef.current) return

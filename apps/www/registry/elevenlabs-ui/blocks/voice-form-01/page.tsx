@@ -10,7 +10,6 @@ import {
   exampleFormSchema,
   ExampleFormValues,
 } from "@/registry/elevenlabs-ui/blocks/voice-form-01/schema"
-import { Button } from "@/registry/elevenlabs-ui/ui/button"
 import {
   Card,
   CardContent,

@@ -122,7 +122,7 @@ function TranscriptViewerContainer({
       src: audioSrc,
       children: <source src={audioSrc} type={audioType} />,
     }),
-    [audioRef, audioSrc]
+    [audioRef, audioSrc, audioType]
   )
 
   const contextValue = useMemo(
@@ -292,13 +292,13 @@ function TranscriptViewerWords({
 function TranscriptViewerAudio({
   ...props
 }: ComponentPropsWithoutRef<"audio">) {
-  const { audioProps } = useTranscriptViewerContext()
+  const { audioProps, audioRef } = useTranscriptViewerContext()
   return (
     <audio
       data-slot="transcript-audio"
       {...audioProps}
       {...props}
-      ref={audioProps.ref}
+      ref={audioRef}
     />
   )
 }

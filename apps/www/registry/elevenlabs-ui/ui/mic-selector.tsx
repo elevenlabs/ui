@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Check, ChevronsUpDown, Mic, MicOff } from "lucide-react"
 
 import { cn } from "@/lib/utils"
@@ -39,29 +39,31 @@ export function MicSelector({
 }: MicSelectorProps) {
   const { devices, loading, error, hasPermission, loadDevices } =
     useAudioDevices()
-  const [selectedDevice, setSelectedDevice] = useState<string>(value || "")
+  const [internalDevice, setInternalDevice] = useState<string>(value || "")
   const [internalMuted, setInternalMuted] = useState(false)
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
 
   // Use controlled muted if provided, otherwise use internal state
   const isMuted = muted !== undefined ? muted : internalMuted
 
-  // Update internal state when controlled value changes
-  useEffect(() => {
-    if (value !== undefined) {
-      setSelectedDevice(value)
-    }
-  }, [value])
-
-  // Select first device by default
+  // Use controlled value if provided, otherwise use internal state,
+  // falling back to the first available device
   const defaultDeviceId = devices[0]?.deviceId || ""
+  const explicitDevice = value !== undefined ? value : internalDevice
+  const selectedDevice = explicitDevice || defaultDeviceId
+
+  // Notify the parent once when falling back to the default device
+  const isUsingDefaultDevice = !explicitDevice && !!defaultDeviceId
+  const notifiedDefaultDeviceRef = useRef("")
   useEffect(() => {
-    if (!selectedDevice && defaultDeviceId) {
-      const newDevice = defaultDeviceId
-      setSelectedDevice(newDevice)
-      onValueChange?.(newDevice)
+    if (
+      isUsingDefaultDevice &&
+      notifiedDefaultDeviceRef.current !== defaultDeviceId
+    ) {
+      notifiedDefaultDeviceRef.current = defaultDeviceId
+      onValueChange?.(defaultDeviceId)
     }
-  }, [defaultDeviceId, selectedDevice, onValueChange])
+  }, [isUsingDefaultDevice, defaultDeviceId, onValueChange])
 
   const currentDevice = devices.find((d) => d.deviceId === selectedDevice) ||
     devices[0] || {
@@ -71,7 +73,7 @@ export function MicSelector({
 
   const handleDeviceSelect = (deviceId: string, e?: React.MouseEvent) => {
     e?.preventDefault()
-    setSelectedDevice(deviceId)
+    setInternalDevice(deviceId)
     onValueChange?.(deviceId)
   }
 
@@ -158,7 +160,7 @@ export function MicSelector({
               <div className="bg-accent ml-auto w-16 overflow-hidden rounded-md p-1.5">
                 <LiveWaveform
                   active={isPreviewActive}
-                  deviceId={selectedDevice || defaultDeviceId}
+                  deviceId={selectedDevice}
                   mode="static"
                   height={15}
                   barWidth={3}
@@ -173,6 +175,24 @@ export function MicSelector({
   )
 }
 
+async function enumerateAudioInputs(): Promise<AudioDevice[]> {
+  const deviceList = await navigator.mediaDevices.enumerateDevices()
+
+  return deviceList
+    .filter((device) => device.kind === "audioinput")
+    .map((device) => {
+      let cleanLabel =
+        device.label || `Microphone ${device.deviceId.slice(0, 8)}`
+      cleanLabel = cleanLabel.replace(/\s*\([^)]*\)/g, "").trim()
+
+      return {
+        deviceId: device.deviceId,
+        label: cleanLabel,
+        groupId: device.groupId,
+      }
+    })
+}
+
 export function useAudioDevices() {
   const [devices, setDevices] = useState<AudioDevice[]>([])
   const [loading, setLoading] = useState(true)
@@ -183,24 +203,7 @@ export function useAudioDevices() {
     try {
       setLoading(true)
       setError(null)
-
-      const deviceList = await navigator.mediaDevices.enumerateDevices()
-
-      const audioInputs = deviceList
-        .filter((device) => device.kind === "audioinput")
-        .map((device) => {
-          let cleanLabel =
-            device.label || `Microphone ${device.deviceId.slice(0, 8)}`
-          cleanLabel = cleanLabel.replace(/\s*\([^)]*\)/g, "").trim()
-
-          return {
-            deviceId: device.deviceId,
-            label: cleanLabel,
-            groupId: device.groupId,
-          }
-        })
-
-      setDevices(audioInputs)
+      setDevices(await enumerateAudioInputs())
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to get audio devices"
@@ -251,9 +254,27 @@ export function useAudioDevices() {
     }
   }, [loading])
 
+  // Initial device load (loading state starts as true)
   useEffect(() => {
-    loadDevicesWithoutPermission()
-  }, [loadDevicesWithoutPermission])
+    let cancelled = false
+    enumerateAudioInputs()
+      .then((audioInputs) => {
+        if (!cancelled) setDevices(audioInputs)
+      })
+      .catch((err) => {
+        if (cancelled) return
+        setError(
+          err instanceof Error ? err.message : "Failed to get audio devices"
+        )
+        console.error("Error getting audio devices:", err)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     const handleDeviceChange = () => {

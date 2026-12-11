@@ -6,6 +6,13 @@ import { rimraf } from "rimraf"
 import { getAllBlocks } from "@/lib/blocks"
 import { registry } from "@/registry/index"
 
+type RegistryJsonFile = {
+  path: string
+  type?: string
+  target?: string
+  content?: string
+}
+
 async function buildRegistryIndex() {
   let index = `/* eslint-disable @typescript-eslint/ban-ts-comment */
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -152,7 +159,7 @@ async function cleanupGeneratedPaths() {
       // Build a mapping of source paths to target paths for this block
       const pathMappings = new Map<string, string>()
 
-      json.files.forEach((file: any) => {
+      json.files.forEach((file: RegistryJsonFile | string) => {
         if (typeof file === "object" && file.path && file.target) {
           // Map the source registry path to the target path
           const sourcePath = file.path.replace(/^registry\/elevenlabs-ui\//, "")
@@ -160,7 +167,7 @@ async function cleanupGeneratedPaths() {
         }
       })
 
-      json.files = json.files.map((file: any) => {
+      json.files = json.files.map((file: RegistryJsonFile | string) => {
         if (typeof file === "object" && file.path) {
           // Remove registry/elevenlabs-ui/ prefix
           let cleanPath = file.path.replace(/^registry\/elevenlabs-ui\//, "")
@@ -246,7 +253,7 @@ async function buildAllJson() {
   // Aggregate all dependencies and registryDependencies
   const allDependencies = new Set<string>()
   const allRegistryDependencies = new Set<string>()
-  const allFiles: any[] = []
+  const allFiles: RegistryJsonFile[] = []
 
   // Build path mappings for import rewriting
   const pathMappings = new Map<string, string>()

@@ -595,6 +595,9 @@ export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
   // Auto-connect if enabled
   useEffect(() => {
     if (autoConnect) {
+      // Connecting to the external Scribe session is the purpose of this effect;
+      // connect() reports its "connecting" status via state as part of that.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       void connect()
     }
   }, [autoConnect, connect])

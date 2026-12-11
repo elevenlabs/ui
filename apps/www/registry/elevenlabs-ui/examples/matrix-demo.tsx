@@ -24,11 +24,17 @@ const Example = () => {
     if (mode === "individual") {
       timeout = setTimeout(() => setMode("focus"), 4000)
     } else if (mode === "focus") {
-      timeout = setTimeout(() => setMode("expand"), 2000)
+      timeout = setTimeout(() => {
+        setExpandProgress(0)
+        setMode("expand")
+      }, 2000)
     } else if (mode === "expand") {
       timeout = setTimeout(() => setMode("unified"), 2500)
     } else if (mode === "unified") {
-      timeout = setTimeout(() => setMode("collapse"), 4000)
+      timeout = setTimeout(() => {
+        setCollapseProgress(0)
+        setMode("collapse")
+      }, 4000)
     } else if (mode === "collapse") {
       timeout = setTimeout(() => setMode("burst"), 2500)
     } else if (mode === "burst") {
@@ -51,10 +57,7 @@ const Example = () => {
   }, [mode])
 
   useEffect(() => {
-    if (mode !== "expand") {
-      setExpandProgress(0)
-      return
-    }
+    if (mode !== "expand") return
 
     let start = 0
     const duration = 2500
@@ -77,10 +80,7 @@ const Example = () => {
   }, [mode])
 
   useEffect(() => {
-    if (mode !== "collapse") {
-      setCollapseProgress(0)
-      return
-    }
+    if (mode !== "collapse") return
 
     let start = 0
     const duration = 2500
