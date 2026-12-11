@@ -31,7 +31,8 @@
   "packageManager": "pnpm@9.0.6",
   "pnpm": {
     "overrides": {
-      "sharp": "^0.35.5"
+      "sharp": "^0.35.5",
+      "dompurify": "^3.5.0"
     }
   },
   "dependencies": {
