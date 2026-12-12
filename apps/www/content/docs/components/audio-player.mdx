@@ -152,6 +152,8 @@ interface AudioPlayerItem<TData = unknown> {
 
 A slider that shows playback progress and allows seeking. Pauses during seeking and resumes after.
 
+The focused slider is announced as "Playback position" by default. Pass `aria-label` to name it for a specific track, or use `aria-labelledby` to reference a visible label.
+
 #### Props
 
 | Prop     | Type          | Description                                                |
