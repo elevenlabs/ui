@@ -77,7 +77,7 @@
     "framer-motion": "^12.23.19",
     "fumadocs-core": "15.3.1",
     "fumadocs-docgen": "2.0.0",
-    "fumadocs-mdx": "11.6.3",
+    "fumadocs-mdx": "11.10.1",
     "fumadocs-ui": "15.3.1",
     "hls.js": "^1.6.13",
     "input-otp": "^1.4.2",
