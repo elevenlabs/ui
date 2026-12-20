@@ -57,7 +57,7 @@ function formatTime(seconds: number) {
 // AbortError: the newest command wins, so that rejection is not an error.
 // Without a source, play() never settles in some browsers, so skip it.
 async function playElement(audio: HTMLAudioElement) {
-  if (!audio.src) return
+  if (!audio.src && !audio.srcObject) return
   try {
     await audio.play()
   } catch (error) {
