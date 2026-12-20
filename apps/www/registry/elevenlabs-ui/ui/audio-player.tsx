@@ -53,6 +53,18 @@ function formatTime(seconds: number) {
     : `${mins}:${formattedSecs}`
 }
 
+// A play() request superseded by pause() or a new source rejects with
+// AbortError: the newest command wins, so that rejection is not an error.
+// Without a source, play() never settles in some browsers, so skip it.
+async function playElement(audio: HTMLAudioElement) {
+  if (!audio.src && !audio.srcObject) return
+  try {
+    await audio.play()
+  } catch (error) {
+    if ((error as DOMException | null)?.name !== "AbortError") throw error
+  }
+}
+
 interface AudioPlayerItem<TData = unknown> {
   id: string | number
   src: string
@@ -106,7 +118,6 @@ export function AudioPlayerProvider<TData = unknown>({
 }) {
   const audioRef = useRef<HTMLAudioElement>(null)
   const itemRef = useRef<AudioPlayerItem<TData> | null>(null)
-  const playPromiseRef = useRef<Promise<void> | null>(null)
   const [readyState, setReadyState] = useState<number>(0)
   const [networkState, setNetworkState] = useState<number>(0)
   const [time, setTime] = useState<number>(0)
@@ -144,23 +155,11 @@ export function AudioPlayerProvider<TData = unknown>({
     async (item?: AudioPlayerItem<TData> | null) => {
       if (!audioRef.current) return
 
-      if (playPromiseRef.current) {
-        try {
-          await playPromiseRef.current
-        } catch (error) {
-          console.error("Play promise error:", error)
-        }
-      }
-
       if (item === undefined) {
-        const playPromise = audioRef.current.play()
-        playPromiseRef.current = playPromise
-        return playPromise
+        return playElement(audioRef.current)
       }
       if (item?.id === activeItem?.id) {
-        const playPromise = audioRef.current.play()
-        playPromiseRef.current = playPromise
-        return playPromise
+        return playElement(audioRef.current)
       }
 
       itemRef.current = item
@@ -176,26 +175,14 @@ export function AudioPlayerProvider<TData = unknown>({
       }
       audioRef.current.load()
       audioRef.current.playbackRate = currentRate
-      const playPromise = audioRef.current.play()
-      playPromiseRef.current = playPromise
-      return playPromise
+      return playElement(audioRef.current)
     },
     [activeItem]
   )
 
-  const pause = useCallback(async () => {
+  const pause = useCallback(() => {
     if (!audioRef.current) return
-
-    if (playPromiseRef.current) {
-      try {
-        await playPromiseRef.current
-      } catch (e) {
-        console.error(e)
-      }
-    }
-
     audioRef.current.pause()
-    playPromiseRef.current = null
   }, [])
 
   const seek = useCallback((time: number) => {
